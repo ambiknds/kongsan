@@ -1,0 +1,34 @@
+{
+  "name": "kongsan-sanity-studio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Standalone Sanity Studio workspace for Kongsan Bible-teaching content",
+  "engines": {
+    "node": ">=22.21"
+  },
+  "scripts": {
+    "dev": "sanity dev",
+    "start": "sanity start",
+    "build": "sanity build",
+    "lint": "eslint .",
+    "schemas:validate": "sanity schemas validate",
+    "deploy": "sanity deploy"
+  },
+  "keywords": [
+    "sanity",
+    "kongsan"
+  ],
+  "dependencies": {
+    "@sanity/icons": "^5.4.1",
+    "@sanity/vision": "^7.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sanity": "^7.1.0",
+    "styled-components": "^6.7.0"
+  },
+  "devDependencies": {
+    "@sanity/eslint-config-studio": "^7.0.0",
+    "eslint": "^10.17.0"
+  }
+}

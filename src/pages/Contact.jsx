@@ -29,7 +29,7 @@ export default function Contact() {
       );
       setStatus('success');
       setFormData({ name: '', email: '', subject: '', message: '' });
-    } catch (error) {
+    } catch {
       setStatus('error');
     }
   };

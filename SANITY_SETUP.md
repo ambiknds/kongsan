@@ -1,267 +1,61 @@
 # Sanity CMS Setup Guide
 
-## Step 1: Create a Sanity Project
+Kongsan uses **Sanity Studio** as a separate content-authoring application and reads **only published content** from a public Sanity dataset in the Vite frontend.
 
-1. Go to [sanity.io](https://www.sanity.io/) and sign up/log in
-2. Click "Create project" in the dashboard
-3. Choose a project name (e.g., "kongsan-cms")
-4. Choose a dataset name (use "production")
-5. Copy your Project ID
+> **Important Security Rule:** Never put any Sanity API token (`editor`, `viewer`, or `viewer-published`) in `VITE_*` environment variables, browser code, `sanity.config.ts`, or committed files. Any `VITE_` variable is embedded directly into public browser JavaScript.
 
-## Step 2: Get Your API Token
+## 1. Standalone Studio Location
 
-1. In your Sanity project dashboard, go to "API" section
-2. Click "Tokens" tab
-3. Click "Add API token"
-4. Give it a name (e.g., "Web App Token")
-5. Choose "Editor" permissions
-6. Copy the token immediately (you won't see it again)
+Kongsan's active **Sanity Studio v7** (JavaScript/ESM) lives in its own standalone workspace inside this repository:
 
-## Step 3: Update Environment Variables
-
-Update your `.env` file with:
+```text
+sanity-studio/
 ```
-VITE_SANITY_PROJECT_ID=your_actual_project_id
+
+- Project ID: `s1n51hwm`
+- Dataset: `production` (verified **public**)
+- See [sanity-studio/README.md](./sanity-studio/README.md) for setup, commands, schemas, and editorial rules.
+- Legacy reference backup (preserved untouched outside this repo): `D:\projects\kongsan_old\studio-kongsan-database` (older Sanity v4 TypeScript Studio). Do **not** embed Studio inside the public Vite website, and do **not** delete live Sanity documents without explicit owner approval.
+
+## 2. Public Frontend Environment Variables
+
+Copy `.env.example` to `.env` and fill in the non-secret project identifiers:
+
+```bash
+VITE_SANITY_PROJECT_ID=your_sanity_project_id
 VITE_SANITY_DATASET=production
-VITE_SANITY_TOKEN=your_actual_token
+VITE_SANITY_API_VERSION=2024-01-01
 ```
 
-## Step 4: Set Up Sanity Studio
+No token is required for reading published content from a **public** Sanity dataset. `src/lib/sanity.js` enforces:
 
-1. Install Sanity CLI globally:
-```bash
-npm install -g @sanity/cli
-```
+- `useCdn: true`
+- `perspective: 'published'`
+- Explicit `!(_id in path("drafts.**"))` filters in public GROQ queries as defense-in-depth
 
-2. Create a new Sanity Studio in a separate folder:
-```bash
-cd ..
-sanity init
-```
+## 3. Private Content & Server-Side Tokens
 
-3. Follow the prompts:
-   - Use existing project
-   - Select your project
-   - Use default dataset configuration
-   - Choose project output path (e.g., "kongsan-studio")
+Do **not** use a browser-side `/admin` upload page or embed write tokens in the frontend. Author and publish content directly in Sanity Studio.
 
-## Step 5: Add Schema Definitions
+When server-side Netlify Functions need access to private data (such as **authoritative quiz answer keys** stored in a private Sanity dataset):
 
-In your Sanity Studio folder, create schema files in `schemas/`:
+1. Store the token only in server-side environment variables (e.g., Netlify Environment Variables without a `VITE_` prefix, such as `SANITY_API_READ_TOKEN`).
+2. Mint the narrowest role required (`viewer-published` for published documents in a private dataset; `viewer` only if drafts/dot-prefixed IDs are required).
+3. Label every token with app, environment, and secret store, and set an expiry where possible.
+4. Keep separate tokens per environment/deployment.
 
-### schemas/video.js
-```javascript
-export default {
-  name: 'video',
-  title: 'Video',
-  type: 'document',
-  fields: [
-    {
-      name: 'title',
-      title: 'Title',
-      type: 'string',
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'description',
-      title: 'Description',
-      type: 'text',
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'thumbnail',
-      title: 'Thumbnail',
-      type: 'image',
-      options: {
-        hotspot: true
-      },
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'duration',
-      title: 'Duration',
-      type: 'string',
-      description: 'e.g., 25:30'
-    },
-    {
-      name: 'videoUrl',
-      title: 'Video URL',
-      type: 'url',
-      description: 'YouTube, Vimeo, or direct video URL'
-    },
-    {
-      name: 'publishedAt',
-      title: 'Published At',
-      type: 'datetime',
-      initialValue: () => new Date().toISOString()
-    }
-  ],
-  preview: {
-    select: {
-      title: 'title',
-      media: 'thumbnail'
-    }
-  }
-}
-```
+## 4. Rotating Previously Exposed Tokens
 
-### schemas/podcast.js
-```javascript
-export default {
-  name: 'podcast',
-  title: 'Podcast',
-  type: 'document',
-  fields: [
-    {
-      name: 'title',
-      title: 'Title',
-      type: 'string',
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'description',
-      title: 'Description',
-      type: 'text',
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'imageUrl',
-      title: 'Cover Image',
-      type: 'image',
-      options: {
-        hotspot: true
-      },
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'duration',
-      title: 'Duration',
-      type: 'string',
-      description: 'e.g., 35:20'
-    },
-    {
-      name: 'audioUrl',
-      title: 'Audio URL',
-      type: 'url',
-      description: 'URL to the podcast audio file'
-    },
-    {
-      name: 'publishedAt',
-      title: 'Published At',
-      type: 'datetime',
-      initialValue: () => new Date().toISOString()
-    }
-  ],
-  preview: {
-    select: {
-      title: 'title',
-      media: 'imageUrl'
-    }
-  }
-}
-```
+If `VITE_SANITY_TOKEN` or `VITE_BIBLE_TOKEN` was ever set in a deployed build or Netlify environment:
 
-### schemas/teaching.js
-```javascript
-export default {
-  name: 'teaching',
-  title: 'Teaching',
-  type: 'document',
-  fields: [
-    {
-      name: 'title',
-      title: 'Title',
-      type: 'string',
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'description',
-      title: 'Description',
-      type: 'text',
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'content',
-      title: 'Content',
-      type: 'text',
-      rows: 10
-    },
-    {
-      name: 'imageUrl',
-      title: 'Featured Image',
-      type: 'image',
-      options: {
-        hotspot: true
-      },
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'category',
-      title: 'Category',
-      type: 'string',
-      options: {
-        list: [
-          {title: 'Grace', value: 'Grace'},
-          {title: 'Faith', value: 'Faith'},
-          {title: 'Prayer', value: 'Prayer'},
-          {title: 'Worship', value: 'Worship'},
-          {title: 'Purpose', value: 'Purpose'},
-          {title: 'Spiritual Growth', value: 'Spiritual Growth'}
-        ]
-      },
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'author',
-      title: 'Author',
-      type: 'string',
-      validation: Rule => Rule.required()
-    },
-    {
-      name: 'publishedAt',
-      title: 'Published At',
-      type: 'datetime',
-      initialValue: () => new Date().toISOString()
-    }
-  ],
-  preview: {
-    select: {
-      title: 'title',
-      author: 'author',
-      media: 'imageUrl'
-    },
-    prepare(selection) {
-      const {author, title, media} = selection
-      return {
-        title: title,
-        subtitle: `By ${author}`,
-        media: media
-      }
-    }
-  }
-}
-```
+1. Remove `VITE_SANITY_TOKEN` and `VITE_BIBLE_TOKEN` from local `.env` and Netlify site environment variables.
+2. Create a replacement server-side token only if a server function needs one, and deploy it.
+3. Revoke the old token in Sanity Manage (and/or the Bible API provider dashboard).
 
-### Update schemas/index.js
-```javascript
-import video from './video'
-import podcast from './podcast'
-import teaching from './teaching'
+## 5. Active Schema Status
 
-export const schemaTypes = [video, podcast, teaching]
-```
+Schemas live in `sanity-studio/schemaTypes/` and are validated with `npm --prefix sanity-studio run schemas:validate`:
 
-## Step 6: Deploy Sanity Studio
-
-```bash
-cd kongsan-studio
-sanity deploy
-```
-
-Choose a studio hostname (e.g., kongsan-studio)
-
-## Step 7: Access Your Studio
-
-Go to: `https://your-studio-name.sanity.studio`
-
-You can now add content through the Sanity Studio interface!
+- Active documents: `teaching` (Portable Text `body` + legacy read-only `content` compatibility + `imageUrl` + optional validated YouTube URL + related verses/teachings + SEO), `dailyTeaching`, `verseOfTheDay`, and `quiz`.
+- Deferred: `bibleVerse` is intentionally unregistered until the owner confirms storing a licensed Bible dataset in Sanity.
+- Deprecated/unregistered: standalone `video`, `podcast`, and starter `post` schemas are not registered in `sanity-studio/`. Existing live `video` documents in Sanity remain untouched for owner review/migration.
