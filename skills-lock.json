@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "create-agent-with-sanity-context": {
+      "commit": "dca4e78e80dbf23560a26b61225b98b0e0c80339",
+      "computedHash": "0d213f36146cd0a30bc33f76841216bac1968e1fa2daf35e42fcc096af50323e",
+      "skillPath": "skills/create-agent-with-sanity-context/SKILL.md",
+      "source": "sanity-io/context",
+      "sourceType": "github"
+    },
+    "dial-your-context": {
+      "commit": "dca4e78e80dbf23560a26b61225b98b0e0c80339",
+      "computedHash": "52e3ba2c6d58f73e801b3f054330b5abf8fa500c95a647fa632aa55e9e11fd53",
+      "skillPath": "skills/dial-your-context/SKILL.md",
+      "source": "sanity-io/context",
+      "sourceType": "github"
+    },
+    "shape-your-agent": {
+      "commit": "dca4e78e80dbf23560a26b61225b98b0e0c80339",
+      "computedHash": "ba6ebf134a08a45531963fdae5d2b896e2b647ce425a2a665289965fda06a03e",
+      "skillPath": "skills/shape-your-agent/SKILL.md",
+      "source": "sanity-io/context",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
