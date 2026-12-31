@@ -1,104 +1,251 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import FeaturedSection from '../components/home/FeaturedSection';
-import FeaturedVideo from '../components/home/FeaturedVideo';
+import DailyTeachingCard from '../components/home/DailyTeachingCard';
 import FeaturedQuiz from '../components/home/FeaturedQuiz';
+import FeaturedSection from '../components/home/FeaturedSection';
 import TeachingCard from '../components/home/TeachingCard';
+import VerseFinderSection from '../components/home/VerseFinderSection';
 import RandomVerse from '../components/home/RandomVerse';
-import verseSearch from '../assets/verse-finder.png';
-import { client } from '../lib/sanity';
+import {
+  DATA_STATUS,
+  DEFAULT_QUERY_LIMITS,
+  ERROR_CODES,
+  createAsyncState,
+  createInitialAsyncState,
+  fetchPublishedDailyTeachings,
+  fetchPublishedTeachings,
+} from '../lib/sanity';
+import { QUIZ_STATUS, fetchFeaturedQuizFromApi } from '../lib/quiz-api';
+import {
+  applyPageSeo,
+  buildCanonicalUrl,
+  buildWebSiteJsonLd,
+  resetPageSeo,
+} from '../lib/seo';
 
-const FEATURED_QUIZ = {
-  title: "Bible Knowledge Quiz",
-  description: "Test your understanding of biblical teachings with our interactive quiz",
-  imageUrl: "https://images.unsplash.com/photo-1519791883288-dc8bd696e667?auto=format&fit=crop&q=80",
-  questionsCount: 5
-};
+function toSectionState(result, fallbackData) {
+  if (result.status === DATA_STATUS.ERROR) {
+    return createAsyncState(DATA_STATUS.ERROR, fallbackData, result.error);
+  }
+  if (result.status === DATA_STATUS.EMPTY) {
+    return createAsyncState(DATA_STATUS.EMPTY, fallbackData, null);
+  }
+  return createAsyncState(DATA_STATUS.SUCCESS, result.data, null);
+}
 
 export default function Home() {
-  const [teachings, setTeachings] = useState([]);
-  const [videos, setVideos] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [quizState, setQuizState] = useState(() => createInitialAsyncState(null));
+  const [dailyState, setDailyState] = useState(() => createInitialAsyncState([]));
+  const [teachingsState, setTeachingsState] = useState(() => createInitialAsyncState([]));
 
-  useEffect(() => {
-    const fetchContent = async () => {
-      try {
-        const [teachingsData, videosData] = await Promise.all([
-          client.fetch(`*[_type == "teaching"] | order(publishedAt desc)[0...2] {
-            _id,
-            title,
-            slug,
-            description,
-            imageUrl,
-            category,
-            author,
-            publishedAt,
-            slug
-          }`),
-          client.fetch(`*[_type == "video"] | order(publishedAt desc)[0...2] {
-            _id, title, slug, description, thumbnail, duration, videoUrl, publishedAt
-          }`)
-        
-        ]);
-
-        setTeachings(teachingsData);
-        setVideos(videosData);
-      } catch (error) {
-        console.error('Error fetching content:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchContent();
+  const loadQuiz = useCallback(async (signal) => {
+    setQuizState(createAsyncState(DATA_STATUS.LOADING, null, null));
+    const result = await fetchFeaturedQuizFromApi({ signal });
+    if (signal?.aborted || result.error?.code === ERROR_CODES.ABORTED) return;
+    if (result.status === QUIZ_STATUS.UNCONFIGURED) {
+      setQuizState(createAsyncState(QUIZ_STATUS.UNCONFIGURED, null, result.error));
+      return;
+    }
+    setQuizState(toSectionState(result, null));
   }, []);
 
+  const loadDailyTeachings = useCallback(async (signal) => {
+    setDailyState(createAsyncState(DATA_STATUS.LOADING, [], null));
+    const result = await fetchPublishedDailyTeachings({
+      page: 1,
+      pageSize: DEFAULT_QUERY_LIMITS.dailyTeachings.homepage,
+      signal,
+    });
+    if (signal?.aborted || result.error?.code === ERROR_CODES.ABORTED) return;
+    if (result.status === DATA_STATUS.SUCCESS) {
+      setDailyState(createAsyncState(DATA_STATUS.SUCCESS, result.data.items, null));
+    } else {
+      setDailyState(toSectionState(result, []));
+    }
+  }, []);
+
+  const loadLatestTeachings = useCallback(async (signal) => {
+    setTeachingsState(createAsyncState(DATA_STATUS.LOADING, [], null));
+    const result = await fetchPublishedTeachings({
+      page: 1,
+      pageSize: 2,
+      signal,
+    });
+    if (signal?.aborted || result.error?.code === ERROR_CODES.ABORTED) return;
+    if (result.status === DATA_STATUS.SUCCESS) {
+      setTeachingsState(createAsyncState(DATA_STATUS.SUCCESS, result.data.items, null));
+    } else {
+      setTeachingsState(toSectionState(result, []));
+    }
+  }, []);
+
+  useEffect(() => {
+    const description =
+      'Read Bible teachings and daily short devotionals, test your knowledge with public Bible quizzes, and search Bible verses on Kongsan.';
+    applyPageSeo({
+      title: 'Kongsan — Bible Teachings, Quizzes & Verse Search',
+      description,
+      canonicalUrl: buildCanonicalUrl('/'),
+      ogType: 'website',
+      jsonLd: buildWebSiteJsonLd({ description }),
+    });
+
+    return () => {
+      resetPageSeo();
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      loadQuiz(controller.signal),
+      loadDailyTeachings(controller.signal),
+      loadLatestTeachings(controller.signal),
+    ]);
+
+    return () => {
+      controller.abort();
+    };
+  }, [loadQuiz, loadDailyTeachings, loadLatestTeachings]);
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-12">
+    <div className="mx-auto max-w-7xl overflow-x-clip px-4 pb-12 pt-10 sm:px-6 sm:pt-16 lg:px-8 lg:pt-24">
       <RandomVerse />
 
-      <section className="bg-gradient-to-r from-blue-50 via-indigo-50 to-purple-50 rounded-xl shadow-md p-8 my-8">
+      <section
+        aria-labelledby="test-your-knowledge-heading"
+        className="my-8 rounded-xl bg-gradient-to-r from-blue-50 via-indigo-50 to-purple-50 p-6 shadow-md sm:p-8"
+      >
         <div className="mb-6 text-center">
-          <h2 className="text-3xl font-bold text-gray-900">Test Your Knowledge</h2>
-          <p className="text-gray-600 mt-2">Challenge yourself with our Bible quiz</p>
+          <h2
+            id="test-your-knowledge-heading"
+            className="text-3xl font-bold text-gray-900"
+          >
+            Test Your Knowledge
+          </h2>
+          <p className="mt-2 text-gray-600">Challenge yourself with our Bible quiz</p>
         </div>
-        <div className="max-w-2xl mx-auto">
-          <FeaturedQuiz quiz={FEATURED_QUIZ} />
+        <div className="mx-auto max-w-2xl">
+          <FeaturedQuiz
+            status={quizState.status}
+            quiz={quizState.data}
+            errorMessage={quizState.error?.message}
+            onRetry={() => loadQuiz()}
+          />
+          <div className="mt-4 text-center">
+            <Link
+              to="/quizzes"
+              className="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-indigo-700 hover:text-indigo-800 hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            >
+              Browse all quizzes
+            </Link>
+          </div>
         </div>
       </section>
 
-      <section className="bg-gradient-to-r from-purple-50 via-pink-50 to-blue-50 rounded-xl shadow-md p-8 my-8">
-        <div className="mb-6 text-center">
-          <h2 className="text-3xl font-bold text-gray-900">Verse Finder</h2>
-          <p className="text-gray-600 mt-2">Search for Bible verses by keywords</p>
-        </div>
-        <div className="max-w-2xl mx-auto rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow duration-300">
-          <Link to='/verse-search'>
-            <img src={verseSearch} alt='verse-search' className="w-full h-auto"/>
-          </Link>
-        </div>
-      </section>
+      <VerseFinderSection />
 
-      {!loading && teachings.length > 0 && (
-        <FeaturedSection title="Latest Teachings" linkTo="/teachings">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {teachings.map((teaching) => (
-              <TeachingCard key={teaching._id} teaching={teaching} />
+      <FeaturedSection
+        title="Daily Short Teachings"
+        linkTo="/daily-teachings"
+        headingId="daily-short-teachings-heading"
+      >
+        {dailyState.isLoading && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-lg border border-gray-200 bg-slate-50 p-6 text-center text-gray-600"
+          >
+            Loading daily short teachings...
+          </div>
+        )}
+
+        {dailyState.isError && (
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-white p-6 text-center"
+          >
+            <p className="text-red-800">
+              {dailyState.error?.message ||
+                'Unable to load daily short teachings right now. Please try again later.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => loadDailyTeachings()}
+              className="mt-4 inline-flex min-h-[44px] items-center rounded-md border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {!dailyState.isLoading && !dailyState.isError && dailyState.data.length === 0 && (
+          <div className="rounded-lg border border-gray-200 bg-slate-50 p-6 text-center text-gray-600">
+            No daily short teachings have been published yet. Please check back soon.
+          </div>
+        )}
+
+        {!dailyState.isLoading && !dailyState.isError && dailyState.data.length > 0 && (
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {dailyState.data.map((teaching) => (
+              <DailyTeachingCard key={teaching._id} teaching={teaching} />
             ))}
           </div>
-        </FeaturedSection>
-      )}
+        )}
+      </FeaturedSection>
 
-      {!loading && videos.length > 0 && (
-        <FeaturedSection title="Latest Videos" linkTo="/videos">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {videos.map((video) => (
-              <FeaturedVideo key={video._id} video={video} />
-            ))}
+      <FeaturedSection
+        title="Latest Teachings"
+        linkTo="/teachings"
+        headingId="latest-teachings-heading"
+      >
+        {teachingsState.isLoading && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-lg border border-gray-200 bg-slate-50 p-6 text-center text-gray-600"
+          >
+            Loading latest teachings...
           </div>
-        </FeaturedSection>
-      )}
+        )}
 
+        {teachingsState.isError && (
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-white p-6 text-center"
+          >
+            <p className="text-red-800">
+              {teachingsState.error?.message ||
+                'Unable to load latest teachings right now. Please try again later.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => loadLatestTeachings()}
+              className="mt-4 inline-flex min-h-[44px] items-center rounded-md border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {!teachingsState.isLoading &&
+          !teachingsState.isError &&
+          teachingsState.data.length === 0 && (
+            <div className="rounded-lg border border-gray-200 bg-slate-50 p-6 text-center text-gray-600">
+              No teachings have been published yet. Please check back soon.
+            </div>
+          )}
+
+        {!teachingsState.isLoading &&
+          !teachingsState.isError &&
+          teachingsState.data.length > 0 && (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              {teachingsState.data.map((teaching) => (
+                <TeachingCard key={teaching._id} teaching={teaching} />
+              ))}
+            </div>
+          )}
+      </FeaturedSection>
     </div>
   );
 }
